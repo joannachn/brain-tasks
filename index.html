@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Brain Tasks</title>
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Tasks">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+:root{
+--bg:#f6f5f2; --card:#ffffff; --text:#1d1d1b; --muted:#77756f; --line:#e6e3dc;
+--accent:#5b5bd6; --accent-soft:#ececfb; --red:#c8402f; --green:#2f8f5b; --chip:#efede7;
+--shadow:0 1px 2px rgba(0,0,0,.05),0 4px 16px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+:root{ --bg:#151515; --card:#1f1f1f; --text:#ecebe8; --muted:#9a9891; --line:#2e2e2c;
+--accent:#8f8ff0; --accent-soft:#2a2a45; --red:#ef7b6a; --green:#5cc48b; --chip:#2a2a28;
+--shadow:none; }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);
+font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 96px)}
+header{display:flex;align-items:center;gap:8px;margin:4px 0 14px}
+header h1{font-size:28px;letter-spacing:-.02em;margin:0;flex:1}
+header .sub{display:block;font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0}
+.icon-btn{border:0;background:var(--card);width:40px;height:40px;border-radius:12px;box-shadow:var(--shadow);
+display:grid;place-items:center;cursor:pointer}
+.icon-btn svg{width:20px;height:20px}
+.seg{display:flex;background:var(--chip);border-radius:12px;padding:3px;margin-bottom:16px}
+.seg button{flex:1;border:0;background:transparent;padding:8px 0;border-radius:9px;font-weight:600;font-size:14px;color:var(--muted);cursor:pointer}
+.seg button.on{background:var(--card);color:var(--text);box-shadow:var(--shadow)}
+.group{margin:18px 0 6px;font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.list{background:var(--card);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.task{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-top:1px solid var(--line)}
+.task:first-child{border-top:0}
+.check{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--muted);background:transparent;margin-top:1px;cursor:pointer;display:grid;place-items:center;padding:0}
+.check.prog{border-color:var(--accent)}
+.check.done{background:var(--green);border-color:var(--green)}
+.check.done::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+.check.busy{opacity:.4}
+.body{flex:1;min-width:0;cursor:pointer}
+.txt{word-wrap:break-word}
+.txt a{color:var(--accent);text-decoration:none}
+.task.is-done .txt{color:var(--muted);text-decoration:line-through}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;font-size:12.5px;color:var(--muted);align-items:center}
+.chip{background:var(--chip);border-radius:6px;padding:1px 7px}
+.due.over{color:var(--red);font-weight:600}
+.due.today{color:var(--accent);font-weight:600}
+.empty{padding:28px 16px;text-align:center;color:var(--muted)}
+.add{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(env(safe-area-inset-bottom) + 10px);
+background:linear-gradient(to top,var(--bg) 70%,transparent)}
+.add form{max-width:640px;margin:0 auto;display:flex;gap:8px;background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:6px 6px 6px 14px;border:1px solid var(--line)}
+.add input{flex:1;border:0;background:transparent;outline:none;padding:8px 0;min-width:0}
+.add button{border:0;background:var(--accent);color:#fff;border-radius:11px;width:40px;font-size:22px;cursor:pointer}
+.hint{font-size:12px;color:var(--muted);text-align:center;max-width:640px;margin:6px auto 0}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.sheet-bg.open{display:flex}
+.sheet{background:var(--card);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 18px);max-height:90vh;overflow:auto}
+.sheet h2{margin:0 0 14px;font-size:19px}
+label.f{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:12px 0 6px}
+.inp{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);outline:none}
+.inp:focus{border-color:var(--accent)}
+.row{display:flex;gap:8px;margin-top:18px}
+.btn{flex:1;border:0;border-radius:11px;padding:12px;font-weight:600;cursor:pointer;background:var(--chip)}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.small{flex:none;padding:8px 12px;font-size:14px}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.quick button{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer}
+.note{font-size:13px;color:var(--muted);margin-top:10px}
+.note a{color:var(--accent)}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);background:var(--text);color:var(--bg);
+padding:10px 14px;border-radius:10px;font-size:14px;z-index:20;max-width:90vw;display:none}
+.toast.err{background:var(--red);color:#fff}
+.loading{color:var(--muted);text-align:center;padding:40px 0}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1 id="title">Heute<span class="sub" id="subtitle"></span></h1>
+<button class="icon-btn" id="refreshBtn" aria-label="Neu laden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+<button class="icon-btn" id="settingsBtn" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+<div class="seg" id="seg">
+<button data-v="today" class="on">Heute</button>
+<button data-v="week">Woche</button>
+<button data-v="all">Alle</button>
+</div>
+<main id="main"><div class="loading">Lade…</div></main>
+</div>
+<div class="add">
+<form id="addForm" autocomplete="off">
+<input id="addInput" placeholder="Neue Aufgabe … bis Freitag / morgen / 3.12." enterkeyhint="done">
+<button type="submit" aria-label="Hinzufügen">+</button>
+</form>
+</div>
+<div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+"use strict";
+const LS_CFG = "brainTodo.cfg", LS_CACHE = "brainTodo.cache", LS_VIEW = "brainTodo.view";
+const ls = {
+get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+let cfg = ls.get(LS_CFG, null);
+let files = {};          // path -> {sha, text}
+let branch = null;
+let view = ls.get(LS_VIEW, "today");
+const busy = new Set();
+const pad = n => String(n).padStart(2, "0");
+const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parseD = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); };
+const todayD = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
+const todayS = () => fmt(todayD());
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
+const addMonths = (d, n) => { const day = d.getDate(); const x = new Date(d.getFullYear(), d.getMonth()+n, 1);
+const last = new Date(x.getFullYear(), x.getMonth()+1, 0).getDate(); x.setDate(Math.min(day, last)); return x; };
+function weekEndS(){ const t = todayD(); return fmt(addDays(t, (7 - t.getDay()) % 7)); } // Sunday (week Mon–Sun)
+function dueLabel(s){
+const t = todayS(); if (s === t) return "Heute";
+if (s === fmt(addDays(todayD(), 1))) return "Morgen";
+if (s === fmt(addDays(todayD(), -1))) return "Gestern";
+const d = parseD(s);
+const opts = { weekday:"short", day:"numeric", month:"numeric" };
+if (d.getFullYear() !== todayD().getFullYear()) opts.year = "2-digit";
+return d.toLocaleDateString("de-DE", opts);
+}
+function parseTask(input, now) {
+const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+const add = n => { const d = new Date(today); d.setDate(d.getDate()+n); return d; };
+const days = {montag:1,mo:1,monday:1,mon:1,dienstag:2,di:2,tuesday:2,tue:2,mittwoch:3,mi:3,wednesday:3,wed:3,
+donnerstag:4,do:4,thursday:4,thu:4,freitag:5,fr:5,friday:5,fri:5,samstag:6,sa:6,saturday:6,sat:6,sonntag:0,so:0,sunday:0,sun:0};
+const rules = [
+[/^(eow|ende (der|dieser) woche|wochenende|end of (the )?week|weekend)$/i, () => add((7 - today.getDay()) % 7)],
+[/^(eom|ende (des|dieses) monats|monatsende|end of (the )?month)$/i, () => new Date(today.getFullYear(), today.getMonth()+1, 0)],
+[/^(heute|today)$/i, () => today],
+[/^(morgen|tomorrow|tm)$/i, () => add(1)],
+[/^(übermorgen|uebermorgen)$/i, () => add(2)],
+[/^(\d{1,2})\.(\d{1,2})\.?(\d{2,4})?$/, m => { let y = m[3] ? (m[3].length==2 ? 2000+ +m[3] : +m[3]) : today.getFullYear();
+let d = new Date(y, +m[2]-1, +m[1]); if (!m[3] && d < today) d = new Date(y+1, +m[2]-1, +m[1]); return d; }],
+[new RegExp("^(" + Object.keys(days).join("|") + ")$", "i"), m => add((days[m[1].toLowerCase()] - today.getDay() + 7) % 7)],
+];
+const tryToken = tok => { for (const [re, fn] of rules) { const m = tok.match(re); if (m) return fn(m); } return null; };
+let text = input.trim(), due = null;
+const phrase = "(eow|eom|ende (?:der|dieser) woche|ende (?:des|dieses) monats|monatsende|wochenende|end of (?:the )?(?:week|month)|weekend|heute|today|übermorgen|uebermorgen|morgen|tomorrow|tm|\\d{1,2}\\.\\d{1,2}\\.?(?:\\d{2,4})?|" + Object.keys(days).join("|") + ")";
+const patterns = [
+new RegExp("^(?:bis|until|by|due)\\s+" + phrase + "(?=[\\s,:–-]|$)[\\s,:–-]*", "i"),
+new RegExp("[\\s,–-]+(?:bis|until|by|due)\\s+" + phrase + "\\.?$", "i"),
+new RegExp("^(eow|eom)\\b[\\s,:–-]*", "i"),
+new RegExp("[\\s,–-]+(eow|eom)\\.?$", "i"),
+];
+for (const re of patterns) { const m = text.match(re); if (m) { due = tryToken(m[1].replace(/\s+/g," ")); if (due) { text = text.replace(re, "").trim(); break; } } }
+if (!due) due = today;
+text = text.charAt(0).toUpperCase() + text.slice(1);
+return `- [ ] ${text} 📅 ${fmt(due)}`;
+}
+const FIELD = "🔁|🏁|📅|⏳|🛫|➕|✅|❌|🔺|⏫|🔼|🔽|⏬|🆔|⛔";
+const FIELD_RE = new RegExp(FIELD, "u");
+const TASK_RE = /^(\s*)- \[(.)\] (.*)$/;
+function relevant(p){
+if (!p.endsWith(".md")) return false;
+if (p.includes("archive")) return false;
+if (p.startsWith("Projects/On hold/") || p.startsWith("Projects/Backlog/")) return false;
+return p === "inbox.md" || /(^|\/)tasks\.md$/.test(p) || /(^|\/)birthdays\.md$/.test(p) || p.startsWith("Projects/");
+}
+function areaOf(p){
+if (p === "inbox.md") return "Inbox";
+if (p.startsWith("Projects/")) {
+const parts = p.split("/");
+const name = parts.length > 2 ? parts[1] : parts[1].replace(/\.md$/, "");
+return name.replace(/^_/, "");
+}
+if (/birthdays\.md$/.test(p)) return "Birthdays";
+return p.split("/")[0];
+}
+function parseFile(path, text){
+const out = []; let heading = "";
+text.split("\n").forEach((line, i) => {
+if (/^#{1,6}\s/.test(line)) { heading = line.replace(/^#+\s*/, "").trim(); return; }
+const m = line.match(TASK_RE); if (!m) return;
+const body = m[3];
+const due = (body.match(/📅\s*(\d{4}-\d{2}-\d{2})/u) || [])[1] || null;
+const doneOn = (body.match(/✅\s*(\d{4}-\d{2}-\d{2})/u) || [])[1] || null;
+const recM = body.match(/🔁\s*(.*?)\s*(?=🏁|📅|⏳|🛫|➕|✅|❌|🔺|⏫|🔼|🔽|⏬|$)/u);
+const tags = (body.match(/(?:^|\s)#[^\s#]+/g) || []).map(t => t.trim());
+out.push({ path, line: i, raw: line, indent: m[1], status: m[2], body, due, doneOn,
+rec: recM ? recM[1].trim() : null, onDelete: /🏁\s*delete/u.test(body), tags, heading,
+area: areaOf(path), key: path + "#" + i });
+});
+return out;
+}
+function displayText(body){
+let s = body;
+s = s.replace(/🔁\s*.*?(?=\s*(?:🏁|📅|⏳|🛫|➕|✅|❌|🔺|⏫|🔼|🔽|⏬)|$)/u, "");
+s = s.replace(/🏁\s*\S+/u, "");
+s = s.replace(/(?:📅|⏳|🛫|➕|✅|❌)\s*\d{4}-\d{2}-\d{2}/gu, "");
+s = s.replace(/[🔺⏫🔼🔽⏬]/gu, "");
+s = s.replace(/(^|\s)#[^\s#]+/g, " ");
+s = s.replace(/\s{2,}/g, " ").replace(/\s*·\s*$/, "").trim();
+return s;
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+function renderMd(s){
+let h = esc(s);
+h = h.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, t, u) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`);
+h = h.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2").replace(/\[\[([^\]]+)\]\]/g, "$1");
+h = h.replace(/`([^`]+)`/g, "$1").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+return h;
+}
+function splitBody(body){
+let idx = body.search(FIELD_RE); if (idx < 0) idx = body.length;
+let desc = body.slice(0, idx), rest = body.slice(idx);
+const tail = desc.match(/\s+·\s+\[.*$/);          // keep " · [mail](…)" style links untouched
+if (tail) { rest = desc.slice(tail.index) + rest; desc = desc.slice(0, tail.index); }
+const lead = desc.match(/\s+$/);
+return { desc: desc.trim(), rest: rest, gap: lead ? lead[0] : " " };
+}
+const WD = { sunday:0, monday:1, tuesday:2, wednesday:3, thursday:4, friday:5, saturday:6 };
+function nextDue(rule, due){
+const r = rule.toLowerCase().replace(/\s+/g, " ").trim();
+const whenDone = / when done$/.test(r);
+const core = r.replace(/ when done$/, "");
+const base = (whenDone || !due) ? todayD() : parseD(due);
+let m;
+if ((m = core.match(/^every (?:(\d+) )?(day|week|month|year)s?$/))) {
+const n = +(m[1] || 1);
+if (m[2] === "day") return fmt(addDays(base, n));
+if (m[2] === "week") return fmt(addDays(base, 7*n));
+if (m[2] === "month") return fmt(addMonths(base, n));
+return fmt(addMonths(base, 12*n));
+}
+if ((m = core.match(/^every (?:(\d+) )?weeks? on ([a-z, ]+)$/)) || (m = core.match(/^every ()((?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)(?:(?:,| and) ?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday))*)$/))) {
+const want = m[2].split(/,| and /).map(x => WD[x.trim()]).filter(x => x !== undefined);
+if (!want.length) return null;
+const n = +(m[1] || 1);
+for (let i = 1; i <= 7*n + 7; i++) { const d = addDays(base, i); if (want.includes(d.getDay()) && (n === 1 || i > 7*(n-1))) return fmt(d); }
+return null;
+}
+if ((m = core.match(/^every (?:(\d+) )?months? on the (\d{1,2})(?:st|nd|rd|th)?$/))) {
+const n = +(m[1] || 1), day = +m[2];
+const mk = (y, mo) => { const last = new Date(y, mo+1, 0).getDate(); return new Date(y, mo, Math.min(day, last)); };
+let c = mk(base.getFullYear(), base.getMonth());
+if (c <= base) c = mk(base.getFullYear(), base.getMonth() + n);
+return fmt(c);
+}
+if ((m = core.match(/^every (?:(\d+) )?months? on the last(?: day)?$/))) {
+const n = +(m[1] || 1);
+let c = new Date(base.getFullYear(), base.getMonth()+1, 0);
+if (c <= base) c = new Date(base.getFullYear(), base.getMonth()+1+n, 0);
+return fmt(c);
+}
+return null;
+}
+const enc64 = s => { const b = new TextEncoder().encode(s); let bin = ""; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i+0x8000)); return btoa(bin); };
+const dec64 = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, "")), c => c.charCodeAt(0)));
+const encPath = p => p.split("/").map(encodeURIComponent).join("/");
+async function gh(path, opts = {}){
+const r = await fetch("https://api.github.com" + path, { ...opts, cache: "no-store", headers: {
+Authorization: "Bearer " + cfg.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+...(opts.body ? { "Content-Type": "application/json" } : {}) } });
+if (!r.ok) { let msg = r.status + ""; try { msg += " " + (await r.json()).message; } catch(e){} const e = new Error(msg); e.status = r.status; throw e; }
+return r.status === 204 ? null : r.json();
+}
+const R = () => `/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}`;
+async function loadAll(){
+const repo = await gh(R());
+branch = cfg.branch || repo.default_branch;
+const tree = await gh(`${R()}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
+const cache = ls.get(LS_CACHE, {});
+const want = tree.tree.filter(t => t.type === "blob" && relevant(t.path));
+const next = {};
+await Promise.all(want.map(async t => {
+if (cache[t.path] && cache[t.path].sha === t.sha) { next[t.path] = cache[t.path]; return; }
+const blob = await gh(`${R()}/git/blobs/${t.sha}`);
+next[t.path] = { sha: t.sha, text: dec64(blob.content) };
+}));
+files = next; ls.set(LS_CACHE, files);
+}
+async function refetchFile(path){
+const f = await gh(`${R()}/contents/${encPath(path)}?ref=${encodeURIComponent(branch)}`);
+files[path] = { sha: f.sha, text: dec64(f.content) };
+}
+async function commit(path, mutate, message){
+if (!branch) { const repo = await gh(R()); branch = cfg.branch || repo.default_branch; }
+for (let attempt = 0; attempt < 2; attempt++) {
+if (!files[path]) await refetchFile(path).catch(() => { files[path] = { sha: null, text: "" }; });
+const cur = files[path];
+const nextText = mutate(cur.text);
+if (nextText === cur.text) return;
+try {
+const body = { message, content: enc64(nextText), branch };
+if (cur.sha) body.sha = cur.sha;
+const res = await gh(`${R()}/contents/${encPath(path)}`, { method: "PUT", body: JSON.stringify(body) });
+files[path] = { sha: res.content.sha, text: nextText }; ls.set(LS_CACHE, files);
+return;
+} catch (e) {
+if ((e.status === 409 || e.status === 422) && attempt === 0) { await refetchFile(path); continue; }
+throw e;
+}
+}
+}
+function locate(lines, t){
+if (lines[t.line] === t.raw) return t.line;
+const hits = lines.map((l, i) => l === t.raw ? i : -1).filter(i => i >= 0);
+if (hits.length === 1) return hits[0];
+if (hits.length > 1) return hits.reduce((a, b) => Math.abs(b - t.line) < Math.abs(a - t.line) ? b : a);
+throw new Error("Aufgabe wurde inzwischen geändert – bitte neu laden.");
+}
+function insertInSection(lines, heading, newLines){
+let i = heading ? lines.findIndex(l => /^#{1,6}\s/.test(l) && l.replace(/^#+\s*/, "").trim() === heading) : -1;
+if (i < 0) {
+const doneIdx = lines.findIndex(l => /^##\s+Done\s*$/.test(l));
+let k = doneIdx >= 0 ? doneIdx : lines.length;
+while (k > 0 && lines[k-1].trim() === "") k--;
+lines.splice(k, 0, ...newLines); return lines;
+}
+let j = i + 1; while (j < lines.length && !/^#{1,6}\s/.test(lines[j])) j++;
+let k = j; while (k > i + 1 && lines[k-1].trim() === "") k--;
+lines.splice(k, 0, ...newLines); return lines;
+}
+const shortName = t => { const d = displayText(t.body); return d.length > 50 ? d.slice(0, 47) + "…" : d; };
+function setStatusLine(raw, status){ return raw.replace(/^(\s*- \[).(\] )/, `$1${status}$2`); }
+function stripDone(s){ return s.replace(/\s*✅\s*\d{4}-\d{2}-\d{2}/u, ""); }
+function setDue(s, date){
+if (/📅\s*\d{4}-\d{2}-\d{2}/u.test(s)) return date ? s.replace(/📅\s*\d{4}-\d{2}-\d{2}/u, "📅 " + date) : s.replace(/\s*📅\s*\d{4}-\d{2}-\d{2}/u, "");
+if (!date) return s;
+const di = s.search(/\s*✅/u);
+return di >= 0 ? s.slice(0, di) + " 📅 " + date + s.slice(di) : s.replace(/\s*$/, "") + " 📅 " + date;
+}
+async function toggle(t){
+if (busy.has(t.key)) return;
+busy.add(t.key); render();
+try {
+const today = todayS();
+if (t.status === "x" || t.status === "X") {
+if (t.rec) throw new Error("Wiederkehrende Aufgaben bitte in Obsidian zurücksetzen.");
+await commit(t.path, text => { const L = text.split("\n"); const i = locate(L, t);
+L[i] = stripDone(setStatusLine(L[i], " ")); return L.join("\n"); }, `Tasks app: reopen "${shortName(t)}"`);
+toast("Wieder offen");
+} else if (t.rec) {
+const nd = nextDue(t.rec, t.due);
+if (!nd) throw new Error(`Wiederholung „${t.rec}“ kenne ich nicht – bitte in Obsidian abhaken.`);
+await commit(t.path, text => { const L = text.split("\n"); const i = locate(L, t);
+const fresh = setDue(stripDone(setStatusLine(L[i], " ")), nd);
+if (t.onDelete) L[i] = fresh;
+else { L[i] = setStatusLine(L[i], "x").replace(/\s*$/, "") + " ✅ " + today; L.splice(i, 0, fresh); }
+return L.join("\n"); }, `Tasks app: complete "${shortName(t)}" (next ${nd})`);
+toast(`Erledigt · nächstes Mal ${dueLabel(nd)}`);
+} else {
+await commit(t.path, text => { const L = text.split("\n"); const i = locate(L, t);
+L[i] = setStatusLine(L[i], "x").replace(/\s*$/, "") + " ✅ " + today; return L.join("\n"); },
+`Tasks app: complete "${shortName(t)}"`);
+}
+} catch (e) { toast(e.message, true); }
+busy.delete(t.key); render();
+}
+async function addTask(input){
+const line = parseTask(input, new Date());
+await commit("inbox.md", text => {
+const L = text ? text.split("\n") : ["# Inbox", ""];
+if (!L.some(l => /^##\s+Tasks\s*$/.test(l))) { L.push("", "## Tasks"); }
+return insertInSection(L, "Tasks", [line]).join("\n");
+}, `Tasks app: add "${line.slice(6, 56)}"`);
+const due = line.match(/📅 (\S+)/)[1];
+toast(`Hinzugefügt · ${dueLabel(due)}`);
+}
+async function saveEdit(t, desc, date, target){
+const [tPath, tHeading] = target.split("::");
+const today = todayS();
+const rebuild = raw => {
+const m = raw.match(TASK_RE); const sp = splitBody(m[3]);
+const body = (desc.trim() + (sp.rest ? (sp.rest.startsWith(" ") ? "" : " ") + sp.rest : "")).replace(/\s+$/, "");
+return setDue(`${m[1]}- [${m[2]}] ${body}`, date || null);
+};
+if (tPath === t.path && (tHeading === "" || tHeading === t.heading)) {
+await commit(t.path, text => { const L = text.split("\n"); const i = locate(L, t); L[i] = rebuild(L[i]); return L.join("\n"); },
+`Tasks app: edit "${shortName(t)}"`);
+} else {
+const cur = files[t.path].text.split("\n"); const newLine = rebuild(cur[locate(cur, t)]).replace(/^\s+/, "");
+if (tPath === t.path) {
+await commit(t.path, text => { const L = text.split("\n"); L.splice(locate(L, t), 1); return insertInSection(L, tHeading, [newLine]).join("\n"); },
+`Tasks app: move "${shortName(t)}" to ${tHeading}`);
+} else {
+await commit(tPath, text => insertInSection(text.split("\n"), tHeading, [newLine]).join("\n"), `Tasks app: move "${shortName(t)}" here`);
+await commit(t.path, text => { const L = text.split("\n"); L.splice(locate(L, t), 1); return L.join("\n"); }, `Tasks app: move "${shortName(t)}" to ${tPath}`);
+}
+}
+toast("Gespeichert");
+}
+let allTasks = [];
+function collect(){ allTasks = Object.keys(files).sort().flatMap(p => parseFile(p, files[p].text)); }
+const isOpen = t => t.status === " " || t.status === "/";
+const onHold = t => t.tags.includes("#on-hold");
+const byDue = (a, b) => (a.due || "9999") < (b.due || "9999") ? -1 : (a.due || "9999") > (b.due || "9999") ? 1 : a.path.localeCompare(b.path) || a.line - b.line;
+function taskHtml(t){
+const today = todayS();
+const done = !isOpen(t);
+let dueCls = "", meta = [];
+if (t.due && !done) dueCls = t.due < today ? "over" : t.due === today ? "today" : "";
+if (t.due && !done) meta.push(`<span class="due ${dueCls}">${t.due < today ? "überfällig · " : ""}${dueLabel(t.due)}</span>`);
+meta.push(`<span class="chip">${esc(t.area)}</span>`);
+if (t.rec) meta.push(`<span title="${esc(t.rec)}">🔁</span>`);
+t.tags.filter(x => x !== "#on-hold").forEach(x => meta.push(`<span>${esc(x)}</span>`));
+const cls = done ? "done" : t.status === "/" ? "prog" : "";
+return `<div class="task ${done ? "is-done" : ""}" data-k="${esc(t.key)}">
+<button class="check ${cls} ${busy.has(t.key) ? "busy" : ""}" data-act="toggle" aria-label="Abhaken"></button>
+<div class="body" data-act="edit"><div class="txt">${renderMd(displayText(t.body)) || "<i>(ohne Text)</i>"}</div><div class="meta">${meta.join("")}</div></div></div>`;
+}
+const listHtml = ts => ts.length ? `<div class="list">${ts.map(taskHtml).join("")}</div>` : "";
+function render(){
+const main = document.getElementById("main");
+const today = todayS();
+document.querySelectorAll("#seg button").forEach(b => b.classList.toggle("on", b.dataset.v === view));
+const titles = { today: "Heute", week: "Diese Woche", all: "Alle offenen" };
+document.getElementById("title").firstChild.textContent = titles[view];
+document.getElementById("subtitle").textContent = todayD().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+if (!cfg) { main.innerHTML = `<div class="empty">Noch nicht verbunden.<br><br><button class="btn primary small" onclick="openSettings()">Mit GitHub verbinden</button></div>`; return; }
+const open = allTasks.filter(t => isOpen(t) && !onHold(t));
+let html = "";
+if (view === "today") {
+const ts = open.filter(t => (t.due && t.due <= today) || (t.path === "inbox.md" && !t.due)).sort(byDue);
+const over = ts.filter(t => t.due && t.due < today), now = ts.filter(t => !(t.due && t.due < today));
+if (over.length) html += `<div class="group">Überfällig · ${over.length}</div>` + listHtml(over);
+if (now.length) html += `<div class="group">Heute · ${now.length}</div>` + listHtml(now);
+if (!ts.length) html += `<div class="list"><div class="empty">Alles erledigt für heute 🎉</div></div>`;
+const doneToday = allTasks.filter(t => !isOpen(t) && t.doneOn === today);
+if (doneToday.length) html += `<div class="group">Heute erledigt · ${doneToday.length}</div>` + listHtml(doneToday);
+} else if (view === "week") {
+const end = weekEndS();
+const ts = open.filter(t => t.due && t.due > today && t.due <= end).sort(byDue);
+if (!ts.length) html = `<div class="list"><div class="empty">Für den Rest der Woche ist nichts geplant.</div></div>`;
+const byDay = {}; ts.forEach(t => (byDay[t.due] = byDay[t.due] || []).push(t));
+Object.keys(byDay).sort().forEach(d => { html += `<div class="group">${parseD(d).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "numeric" })}</div>` + listHtml(byDay[d]); });
+} else {
+const groups = {}; allTasks.filter(isOpen).forEach(t => (groups[t.area] = groups[t.area] || []).push(t));
+const order = Object.keys(groups).sort((a, b) => (a === "Inbox" ? -1 : b === "Inbox" ? 1 : a.localeCompare(b)));
+order.forEach(g => { html += `<div class="group">${esc(g)} · ${groups[g].length}</div>` + listHtml(groups[g].sort(byDue)); });
+if (!order.length) html = `<div class="list"><div class="empty">Keine offenen Aufgaben.</div></div>`;
+}
+main.innerHTML = html;
+}
+const sheetBg = document.getElementById("sheetBg"), sheet = document.getElementById("sheet");
+function closeSheet(){ sheetBg.classList.remove("open"); }
+sheetBg.addEventListener("click", e => { if (e.target === sheetBg) closeSheet(); });
+function targets(){
+const out = [];
+Object.keys(files).sort((a, b) => (a === "inbox.md" ? -1 : b === "inbox.md" ? 1 : a.localeCompare(b))).forEach(p => {
+const heads = files[p].text.split("\n").filter(l => /^##\s/.test(l)).map(l => l.replace(/^#+\s*/, "").trim()).filter(h => h !== "Done");
+if (!heads.length) out.push({ v: p + "::", label: areaOf(p) });
+heads.forEach(h => out.push({ v: p + "::" + h, label: `${areaOf(p)} › ${h}` }));
+});
+return out;
+}
+function openEdit(t){
+const sp = splitBody(t.body);
+const cur = t.path + "::" + t.heading;
+const opts = targets(); if (!opts.some(o => o.v === cur)) opts.unshift({ v: cur, label: `${t.area}${t.heading ? " › " + t.heading : ""}` });
+const today = todayD();
+const q = [["Heute", fmt(today)], ["Morgen", fmt(addDays(today, 1))], ["Wochenende", weekEndS()], ["+1 Woche", fmt(addDays(today, 7))]];
+sheet.innerHTML = `<h2>Aufgabe bearbeiten</h2>
+<label class="f">Text</label><input class="inp" id="eDesc" value="${esc(sp.desc)}">
+<label class="f">Fällig</label><input class="inp" type="date" id="eDate" value="${t.due || ""}">
+<div class="quick">${q.map(([l, d]) => `<button data-d="${d}">${l}</button>`).join("")}<button data-d="">Kein Datum</button></div>
+<label class="f">Ort</label><select class="inp" id="eTarget">${opts.map(o => `<option value="${esc(o.v)}" ${o.v === cur ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>
+${t.rec ? `<div class="note">🔁 ${esc(t.rec)}</div>` : ""}
+<div class="row"><button class="btn" id="eCancel">Abbrechen</button><button class="btn primary" id="eSave">Speichern</button></div>`;
+sheet.querySelectorAll(".quick button").forEach(b => b.onclick = () => { document.getElementById("eDate").value = b.dataset.d; });
+document.getElementById("eCancel").onclick = closeSheet;
+document.getElementById("eSave").onclick = async () => {
+const btn = document.getElementById("eSave"); btn.disabled = true; btn.textContent = "Speichere…";
+try {
+const desc = document.getElementById("eDesc").value.trim();
+if (!desc) throw new Error("Text darf nicht leer sein.");
+await saveEdit(t, desc, document.getElementById("eDate").value, document.getElementById("eTarget").value);
+closeSheet(); collect(); render();
+} catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = "Speichern"; }
+};
+sheetBg.classList.add("open");
+}
+function openSettings(){
+const c = cfg || { owner: "", repo: "brain", branch: "", token: "" };
+sheet.innerHTML = `<h2>Mit GitHub verbinden</h2>
+<label class="f">GitHub-Name</label><input class="inp" id="sOwner" value="${esc(c.owner)}" autocapitalize="off" autocorrect="off">
+<label class="f">Repo</label><input class="inp" id="sRepo" value="${esc(c.repo)}" autocapitalize="off" autocorrect="off">
+<label class="f">Token</label><input class="inp" id="sToken" type="password" value="${esc(c.token)}" autocapitalize="off" autocorrect="off" placeholder="github_pat_…">
+<label class="f">Branch (optional)</label><input class="inp" id="sBranch" value="${esc(c.branch || "")}" placeholder="main" autocapitalize="off">
+<div class="note">Token: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Fine-grained token anlegen</a> → nur dieses Repo → Permissions: <b>Contents: Read and write</b>. Er bleibt nur auf diesem Gerät gespeichert.</div>
+<div class="row">${cfg ? `<button class="btn" id="sCancel">Abbrechen</button>` : ""}<button class="btn primary" id="sSave">Verbinden</button></div>
+${cfg ? `<div class="row"><button class="btn small" id="sLogout">Abmelden</button></div>` : ""}`;
+if (cfg) { document.getElementById("sCancel").onclick = closeSheet;
+document.getElementById("sLogout").onclick = () => { cfg = null; files = {}; allTasks = []; try { localStorage.removeItem(LS_CFG); localStorage.removeItem(LS_CACHE); } catch(e){} closeSheet(); render(); }; }
+document.getElementById("sSave").onclick = async () => {
+const btn = document.getElementById("sSave"); btn.disabled = true; btn.textContent = "Prüfe…";
+const prev = cfg;
+cfg = { owner: document.getElementById("sOwner").value.trim(), repo: document.getElementById("sRepo").value.trim(),
+token: document.getElementById("sToken").value.trim(), branch: document.getElementById("sBranch").value.trim() };
+try { await loadAll(); ls.set(LS_CFG, cfg); collect(); closeSheet(); render(); toast("Verbunden ✓"); }
+catch (e) { cfg = prev; toast("Verbindung fehlgeschlagen: " + e.message, true); btn.disabled = false; btn.textContent = "Verbinden"; }
+};
+sheetBg.classList.add("open");
+}
+let toastTimer;
+function toast(msg, err){ const el = document.getElementById("toast"); el.textContent = msg; el.className = "toast" + (err ? " err" : ""); el.style.display = "block";
+clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.display = "none", err ? 5000 : 2200); }
+async function refresh(silent){
+if (!cfg) { render(); return; }
+const icon = document.querySelector("#refreshBtn svg"); icon.classList.add("spin");
+try { await loadAll(); collect(); render(); if (!silent) toast("Aktualisiert"); }
+catch (e) { toast("Laden fehlgeschlagen: " + e.message, true); render(); }
+icon.classList.remove("spin");
+}
+document.getElementById("main").addEventListener("click", e => {
+if (e.target.closest("a")) return;
+const el = e.target.closest("[data-act]"); if (!el) return;
+const k = el.closest(".task").dataset.k; const t = allTasks.find(x => x.key === k); if (!t) return;
+if (el.dataset.act === "toggle") toggle(t); else openEdit(t);
+});
+document.getElementById("seg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; view = b.dataset.v; ls.set(LS_VIEW, view); render(); window.scrollTo(0, 0); });
+document.getElementById("refreshBtn").onclick = () => refresh(false);
+document.getElementById("settingsBtn").onclick = openSettings;
+document.getElementById("addForm").addEventListener("submit", async e => {
+e.preventDefault(); const inp = document.getElementById("addInput"); const v = inp.value.trim(); if (!v) return;
+if (!cfg) { openSettings(); return; }
+inp.disabled = true;
+try { await addTask(v); inp.value = ""; collect(); render(); } catch (err) { toast(err.message, true); }
+inp.disabled = false; inp.focus();
+});
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && cfg) refresh(true); });
+if (cfg) { files = ls.get(LS_CACHE, {}); collect(); render(); refresh(true); } else { render(); openSettings(); }
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
