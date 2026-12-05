@@ -121,6 +121,8 @@ let view = ls.get(LS_VIEW, "today");
 const busy = new Set();
 const hiding = new Set();
 let showDone = false;
+const LS_DONE = "brainTodo.doneLocal";
+let localDone = [];
 const pad = n => String(n).padStart(2, "0");
 const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parseD = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); };
@@ -354,11 +356,14 @@ toast("Wieder offen");
 } else if (t.rec) {
 const nd = nextDue(t.rec, t.due);
 if (!nd) throw new Error(`Wiederholung „${t.rec}“ kenne ich nicht – bitte in Obsidian abhaken.`);
+let oldLine = null, freshLine = null;
 await commit(t.path, text => { const L = text.split("\n"); const i = locate(L, t);
 const fresh = setDue(stripDone(setStatusLine(L[i], " ")), nd);
+oldLine = L[i]; freshLine = fresh;
 if (t.onDelete) L[i] = fresh;
 else { L[i] = setStatusLine(L[i], "x").replace(/\s*$/, "") + " ✅ " + today; L.splice(i, 0, fresh); }
 return L.join("\n"); }, `Tasks app: complete "${shortName(t)}" (next ${nd})`);
+if (t.onDelete) addLocalDone({ path: t.path, oldRaw: oldLine, newRaw: freshLine, text: displayText(t.body), area: t.area, day: today });
 toast(`Erledigt · nächstes Mal ${dueLabel(nd)}`);
 } else {
 await commit(t.path, text => { const L = text.split("\n"); const i = locate(L, t);
@@ -368,6 +373,20 @@ toast("Erledigt ✓");
 }
 } catch (e) { toast(e.message, true); }
 busy.delete(t.key); hiding.delete(t.key); collect(); render();
+}
+function addLocalDone(d){ localDone.push(d); ls.set(LS_DONE, localDone); }
+async function undoLocal(i){
+const d = localDone[i]; if (!d) return;
+try {
+await commit(d.path, text => { const L = text.split("\n"); const k = L.indexOf(d.newRaw);
+if (k < 0) throw new Error("Aufgabe wurde inzwischen geändert – bitte in Obsidian zurücksetzen.");
+L[k] = d.oldRaw; return L.join("\n"); }, `Tasks app: undo "${d.text.slice(0, 50)}"`);
+localDone.splice(i, 1); ls.set(LS_DONE, localDone); toast("Wieder offen");
+} catch (e) { toast(e.message, true); }
+collect(); render();
+}
+function localHtml(d, i){
+return `<div class="task is-done" data-local="${i}"><button class="check done" data-act="undo" aria-label="Zurücknehmen"></button><div class="body"><div class="txt">${renderMd(d.text)}</div><div class="meta"><span class="chip">${esc(d.area)}</span><span>🔁</span></div></div></div>`;
 }
 async function addTask(input){
 const line = parseTask(input, new Date());
@@ -439,7 +458,9 @@ if (over.length) html += `<div class="group">Überfällig · ${over.length}</div
 if (now.length) html += `<div class="group">Heute · ${now.length}</div>` + listHtml(now);
 if (!ts.length) html += `<div class="list"><div class="empty">Alles erledigt für heute 🎉</div></div>`;
 const doneToday = allTasks.filter(t => !isOpen(t) && t.doneOn === today);
-if (doneToday.length) html += `<button class="group done-toggle" id="doneToggle">${showDone ? "▾" : "▸"} Heute erledigt · ${doneToday.length}</button>` + (showDone ? listHtml(doneToday) : "");
+localDone = localDone.filter(d => d.day === today);
+const nDone = doneToday.length + localDone.length;
+if (nDone) html += `<button class="group done-toggle" id="doneToggle">${showDone ? "▾" : "▸"} Heute erledigt · ${nDone}</button>` + (showDone ? `<div class="list">${doneToday.map(taskHtml).join("")}${localDone.map(localHtml).join("")}</div>` : "");
 } else if (view === "week") {
 const end = weekEndS();
 const ts = open.filter(t => t.due && t.due > today && t.due <= end).sort(byDue);
@@ -528,6 +549,7 @@ document.getElementById("main").addEventListener("click", e => {
 if (e.target.closest("a")) return;
 if (e.target.closest("#doneToggle")) { showDone = !showDone; render(); return; }
 const el = e.target.closest("[data-act]"); if (!el) return;
+const lt = el.closest("[data-local]"); if (lt) { if (el.dataset.act === "undo") undoLocal(+lt.dataset.local); return; }
 const k = el.closest(".task").dataset.k; const t = allTasks.find(x => x.key === k); if (!t) return;
 if (el.dataset.act === "toggle") toggle(t); else openEdit(t);
 });
@@ -543,6 +565,7 @@ inp.disabled = false; inp.focus();
 });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && cfg) refresh(true); });
 setInterval(() => { if (cfg && document.visibilityState === "visible" && !busy.size && !sheetBg.classList.contains("open")) refresh(true); }, 60000);
+localDone = ls.get(LS_DONE, []).filter(d => d.day === todayS());
 if (cfg) { files = ls.get(LS_CACHE, {}); collect(); render(); refresh(true); } else { render(); openSettings(); }
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
