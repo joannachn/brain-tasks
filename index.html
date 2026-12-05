@@ -95,7 +95,7 @@ padding:10px 14px;border-radius:10px;font-size:14px;z-index:20;max-width:90vw;di
 <div class="seg" id="seg">
 <button data-v="today" class="on">Heute</button>
 <button data-v="week">Woche</button>
-<button data-v="all">Alle</button>
+<button data-v="projects">Projekte</button>
 </div>
 <main id="main"><div class="loading">Lade…</div></main>
 </div>
@@ -117,7 +117,7 @@ set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 let cfg = ls.get(LS_CFG, null);
 let files = {};          // path -> {sha, text}
 let branch = null;
-let view = ls.get(LS_VIEW, "today");
+let view = ls.get(LS_VIEW, "today"); if (!["today", "week", "projects"].includes(view)) view = "today";
 const busy = new Set();
 const hiding = new Set();
 let showDone = false;
@@ -426,13 +426,13 @@ function collect(){ allTasks = Object.keys(files).sort().flatMap(p => parseFile(
 const isOpen = t => t.status === " " || t.status === "/";
 const onHold = t => t.tags.includes("#on-hold");
 const byDue = (a, b) => (a.due || "9999") < (b.due || "9999") ? -1 : (a.due || "9999") > (b.due || "9999") ? 1 : a.path.localeCompare(b.path) || a.line - b.line;
-function taskHtml(t){
+function taskHtml(t, noChip){
 const today = todayS();
 const done = !isOpen(t);
 let dueCls = "", meta = [];
 if (t.due && !done) dueCls = t.due < today ? "over" : t.due === today ? "today" : "";
 if (t.due && !done) meta.push(`<span class="due ${dueCls}">${t.due < today ? "überfällig · " : ""}${dueLabel(t.due)}</span>`);
-meta.push(`<span class="chip">${esc(t.area)}</span>`);
+if (!noChip) meta.push(`<span class="chip">${esc(t.area)}</span>`);
 if (t.rec) meta.push(`<span title="${esc(t.rec)}">🔁</span>`);
 t.tags.filter(x => x !== "#on-hold").forEach(x => meta.push(`<span>${esc(x)}</span>`));
 const cls = done ? "done" : t.status === "/" ? "prog" : "";
@@ -440,12 +440,12 @@ return `<div class="task ${done ? "is-done" : ""}" data-k="${esc(t.key)}">
 <button class="check ${cls} ${busy.has(t.key) ? "busy" : ""}" data-act="toggle" aria-label="Abhaken"></button>
 <div class="body" data-act="edit"><div class="txt">${renderMd(displayText(t.body)) || "<i>(ohne Text)</i>"}</div><div class="meta">${meta.join("")}</div></div></div>`;
 }
-const listHtml = ts => ts.length ? `<div class="list">${ts.map(taskHtml).join("")}</div>` : "";
+const listHtml = (ts, noChip) => ts.length ? `<div class="list">${ts.map(t => taskHtml(t, noChip)).join("")}</div>` : "";
 function render(){
 const main = document.getElementById("main");
 const today = todayS();
 document.querySelectorAll("#seg button").forEach(b => b.classList.toggle("on", b.dataset.v === view));
-const titles = { today: "Heute", week: "Diese Woche", all: "Alle offenen" };
+const titles = { today: "Heute", week: "Diese Woche", projects: "Projekte" };
 document.getElementById("title").firstChild.textContent = titles[view];
 document.getElementById("subtitle").textContent = todayD().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
 if (!cfg) { main.innerHTML = `<div class="empty">Noch nicht verbunden.<br><br><button class="btn primary small" onclick="openSettings()">Mit GitHub verbinden</button></div>`; return; }
@@ -460,7 +460,7 @@ if (!ts.length) html += `<div class="list"><div class="empty">Alles erledigt fü
 const doneToday = allTasks.filter(t => !isOpen(t) && t.doneOn === today);
 localDone = localDone.filter(d => d.day === today);
 const nDone = doneToday.length + localDone.length;
-if (nDone) html += `<button class="group done-toggle" id="doneToggle">${showDone ? "▾" : "▸"} Heute erledigt · ${nDone}</button>` + (showDone ? `<div class="list">${doneToday.map(taskHtml).join("")}${localDone.map(localHtml).join("")}</div>` : "");
+if (nDone) html += `<button class="group done-toggle" id="doneToggle">${showDone ? "▾" : "▸"} Heute erledigt · ${nDone}</button>` + (showDone ? `<div class="list">${doneToday.map(t => taskHtml(t)).join("")}${localDone.map(localHtml).join("")}</div>` : "");
 } else if (view === "week") {
 const end = weekEndS();
 const ts = open.filter(t => t.due && t.due > today && t.due <= end).sort(byDue);
@@ -468,10 +468,18 @@ if (!ts.length) html = `<div class="list"><div class="empty">Für den Rest der W
 const byDay = {}; ts.forEach(t => (byDay[t.due] = byDay[t.due] || []).push(t));
 Object.keys(byDay).sort().forEach(d => { html += `<div class="group">${parseD(d).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "numeric" })}</div>` + listHtml(byDay[d]); });
 } else {
-const groups = {}; allTasks.filter(t => isOpen(t) && !hiding.has(t.key)).forEach(t => (groups[t.area] = groups[t.area] || []).push(t));
-const order = Object.keys(groups).sort((a, b) => (a === "Inbox" ? -1 : b === "Inbox" ? 1 : a.localeCompare(b)));
-order.forEach(g => { html += `<div class="group">${esc(g)} · ${groups[g].length}</div>` + listHtml(groups[g].sort(byDue)); });
-if (!order.length) html = `<div class="list"><div class="empty">Keine offenen Aufgaben.</div></div>`;
+const projs = {};
+Object.keys(files).filter(p => p.startsWith("Projects/")).forEach(p => {
+const k = areaOf(p); const pr = projs[k] = projs[k] || { title: null, main: false, tasks: [] };
+const txt = files[p].text; const h1 = (txt.match(/^# (.+)$/m) || [])[1];
+const isMain = /^status:/m.test(txt);
+if (h1 && (!pr.title || (isMain && !pr.main))) { pr.title = h1.trim(); pr.main = isMain; }
+});
+allTasks.filter(t => t.path.startsWith("Projects/") && isOpen(t) && !hiding.has(t.key)).forEach(t => projs[t.area].tasks.push(t));
+const keys = Object.keys(projs).sort();
+keys.forEach(k => { const pr = projs[k];
+html += `<div class="group">${esc(pr.title || k)} · ${pr.tasks.length}</div>` + (pr.tasks.length ? listHtml(pr.tasks.sort(byDue), true) : `<div class="list"><div class="empty">Keine offenen Aufgaben</div></div>`); });
+if (!keys.length) html = `<div class="list"><div class="empty">Keine aktiven Projekte.</div></div>`;
 }
 main.innerHTML = html;
 }
