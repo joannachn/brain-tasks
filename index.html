@@ -54,6 +54,7 @@ display:grid;place-items:center;cursor:pointer}
 .chip{background:var(--chip);border-radius:6px;padding:1px 7px}
 .due.over{color:var(--red);font-weight:600}
 .due.today{color:var(--accent);font-weight:600}
+.done-toggle{border:0;background:none;padding:0;cursor:pointer;display:block;font-family:inherit}
 .empty{padding:28px 16px;text-align:center;color:var(--muted)}
 .add{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(env(safe-area-inset-bottom) + 10px);
 background:linear-gradient(to top,var(--bg) 70%,transparent)}
@@ -118,6 +119,8 @@ let files = {};          // path -> {sha, text}
 let branch = null;
 let view = ls.get(LS_VIEW, "today");
 const busy = new Set();
+const hiding = new Set();
+let showDone = false;
 const pad = n => String(n).padStart(2, "0");
 const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parseD = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); };
@@ -340,7 +343,7 @@ return di >= 0 ? s.slice(0, di) + " 📅 " + date + s.slice(di) : s.replace(/\s*
 }
 async function toggle(t){
 if (busy.has(t.key)) return;
-busy.add(t.key); render();
+busy.add(t.key); if (isOpen(t)) hiding.add(t.key); render();
 try {
 const today = todayS();
 if (t.status === "x" || t.status === "X") {
@@ -361,9 +364,10 @@ toast(`Erledigt · nächstes Mal ${dueLabel(nd)}`);
 await commit(t.path, text => { const L = text.split("\n"); const i = locate(L, t);
 L[i] = setStatusLine(L[i], "x").replace(/\s*$/, "") + " ✅ " + today; return L.join("\n"); },
 `Tasks app: complete "${shortName(t)}"`);
+toast("Erledigt ✓");
 }
 } catch (e) { toast(e.message, true); }
-busy.delete(t.key); render();
+busy.delete(t.key); hiding.delete(t.key); collect(); render();
 }
 async function addTask(input){
 const line = parseTask(input, new Date());
@@ -426,7 +430,7 @@ const titles = { today: "Heute", week: "Diese Woche", all: "Alle offenen" };
 document.getElementById("title").firstChild.textContent = titles[view];
 document.getElementById("subtitle").textContent = todayD().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
 if (!cfg) { main.innerHTML = `<div class="empty">Noch nicht verbunden.<br><br><button class="btn primary small" onclick="openSettings()">Mit GitHub verbinden</button></div>`; return; }
-const open = allTasks.filter(t => isOpen(t) && !onHold(t));
+const open = allTasks.filter(t => isOpen(t) && !onHold(t) && !hiding.has(t.key));
 let html = "";
 if (view === "today") {
 const ts = open.filter(t => (t.due && t.due <= today) || (t.path === "inbox.md" && !t.due)).sort(byDue);
@@ -435,7 +439,7 @@ if (over.length) html += `<div class="group">Überfällig · ${over.length}</div
 if (now.length) html += `<div class="group">Heute · ${now.length}</div>` + listHtml(now);
 if (!ts.length) html += `<div class="list"><div class="empty">Alles erledigt für heute 🎉</div></div>`;
 const doneToday = allTasks.filter(t => !isOpen(t) && t.doneOn === today);
-if (doneToday.length) html += `<div class="group">Heute erledigt · ${doneToday.length}</div>` + listHtml(doneToday);
+if (doneToday.length) html += `<button class="group done-toggle" id="doneToggle">${showDone ? "▾" : "▸"} Heute erledigt · ${doneToday.length}</button>` + (showDone ? listHtml(doneToday) : "");
 } else if (view === "week") {
 const end = weekEndS();
 const ts = open.filter(t => t.due && t.due > today && t.due <= end).sort(byDue);
@@ -443,7 +447,7 @@ if (!ts.length) html = `<div class="list"><div class="empty">Für den Rest der W
 const byDay = {}; ts.forEach(t => (byDay[t.due] = byDay[t.due] || []).push(t));
 Object.keys(byDay).sort().forEach(d => { html += `<div class="group">${parseD(d).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "numeric" })}</div>` + listHtml(byDay[d]); });
 } else {
-const groups = {}; allTasks.filter(isOpen).forEach(t => (groups[t.area] = groups[t.area] || []).push(t));
+const groups = {}; allTasks.filter(t => isOpen(t) && !hiding.has(t.key)).forEach(t => (groups[t.area] = groups[t.area] || []).push(t));
 const order = Object.keys(groups).sort((a, b) => (a === "Inbox" ? -1 : b === "Inbox" ? 1 : a.localeCompare(b)));
 order.forEach(g => { html += `<div class="group">${esc(g)} · ${groups[g].length}</div>` + listHtml(groups[g].sort(byDue)); });
 if (!order.length) html = `<div class="list"><div class="empty">Keine offenen Aufgaben.</div></div>`;
@@ -522,6 +526,7 @@ icon.classList.remove("spin");
 }
 document.getElementById("main").addEventListener("click", e => {
 if (e.target.closest("a")) return;
+if (e.target.closest("#doneToggle")) { showDone = !showDone; render(); return; }
 const el = e.target.closest("[data-act]"); if (!el) return;
 const k = el.closest(".task").dataset.k; const t = allTasks.find(x => x.key === k); if (!t) return;
 if (el.dataset.act === "toggle") toggle(t); else openEdit(t);
@@ -537,6 +542,7 @@ try { await addTask(v); inp.value = ""; collect(); render(); } catch (err) { toa
 inp.disabled = false; inp.focus();
 });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && cfg) refresh(true); });
+setInterval(() => { if (cfg && document.visibilityState === "visible" && !busy.size && !sheetBg.classList.contains("open")) refresh(true); }, 60000);
 if (cfg) { files = ls.get(LS_CACHE, {}); collect(); render(); refresh(true); } else { render(); openSettings(); }
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
