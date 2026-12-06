@@ -48,6 +48,7 @@ display:grid;place-items:center;cursor:pointer}
 .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;font-size:12.5px;color:var(--muted);align-items:center}
 .chip{background:var(--chip);border-radius:6px;padding:1px 7px}
 .rec{color:var(--accent);font-weight:700}
+.next-toggle{margin-top:28px;color:var(--accent)}
 .due.over{color:var(--red);font-weight:600}
 .due.today{color:var(--accent);font-weight:600}
 .done-toggle{border:0;background:none;padding:0;cursor:pointer;display:block;font-family:inherit}
@@ -117,6 +118,7 @@ let view = ls.get(LS_VIEW, "today"); if (!["today", "week", "projects"].includes
 const busy = new Set();
 const hiding = new Set();
 let showDone = false;
+let showNext = false;
 const LS_DONE = "brainTodo.doneLocal";
 let localDone = [];
 const pad = n => String(n).padStart(2, "0");
@@ -461,8 +463,13 @@ if (nDone) html += `<button class="group done-toggle" id="doneToggle">${showDone
 const end = weekEndS();
 const ts = open.filter(t => t.due && t.due > today && t.due <= end).sort(byDue);
 if (!ts.length) html = `<div class="list"><div class="empty">Für den Rest der Woche ist nichts geplant.</div></div>`;
-const byDay = {}; ts.forEach(t => (byDay[t.due] = byDay[t.due] || []).push(t));
-Object.keys(byDay).sort().forEach(d => { html += `<div class="group">${parseD(d).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "numeric" })}</div>` + listHtml(byDay[d]); });
+const dayGroups = list => { const byDay = {}; list.forEach(t => (byDay[t.due] = byDay[t.due] || []).push(t)); let out = "";
+Object.keys(byDay).sort().forEach(d => { out += `<div class="group">${parseD(d).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "numeric" })}</div>` + listHtml(byDay[d]); }); return out; };
+html += dayGroups(ts);
+const nextEnd = fmt(addDays(parseD(end), 7));
+const nx = open.filter(t => t.due && t.due > end && t.due <= nextEnd).sort(byDue);
+html += `<button class="group done-toggle next-toggle" id="nextToggle">${showNext ? "▾" : "▸"} Nächste Woche · ${nx.length}</button>`;
+if (showNext) html += nx.length ? dayGroups(nx) : `<div class="list"><div class="empty">Für nächste Woche ist noch nichts geplant.</div></div>`;
 } else {
 const projs = {};
 Object.keys(files).filter(p => p.startsWith("Projects/")).forEach(p => {
@@ -552,6 +559,7 @@ icon.classList.remove("spin");
 document.getElementById("main").addEventListener("click", e => {
 if (e.target.closest("a")) return;
 if (e.target.closest("#doneToggle")) { showDone = !showDone; render(); return; }
+if (e.target.closest("#nextToggle")) { showNext = !showNext; render(); return; }
 const el = e.target.closest("[data-act]"); if (!el) return;
 const lt = el.closest("[data-local]"); if (lt) { if (el.dataset.act === "undo") undoLocal(+lt.dataset.local); return; }
 const k = el.closest(".task").dataset.k; const t = allTasks.find(x => x.key === k); if (!t) return;
