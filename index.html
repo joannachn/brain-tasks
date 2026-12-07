@@ -48,6 +48,11 @@ display:grid;place-items:center;cursor:pointer}
 .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;font-size:12.5px;color:var(--muted);align-items:center}
 .chip{background:var(--chip);border-radius:6px;padding:1px 7px}
 .rec{color:var(--accent);font-weight:700}
+.handle{flex:none;align-self:center;touch-action:none;user-select:none;-webkit-user-select:none;color:var(--muted);padding:6px 2px 6px 10px;cursor:grab;font-size:18px;line-height:1;letter-spacing:-3px}
+.list .task{transition:transform .15s}
+.task.dragging{position:relative;z-index:5;background:var(--chip);transition:none}
+.btn.danger{background:transparent;color:var(--red);border:1px solid var(--line)}
+.btn.danger.armed{background:var(--red);color:#1a0b08;border-color:var(--red)}
 .next-toggle{margin-top:28px;color:var(--accent)}
 .due.over{color:var(--red);font-weight:600}
 .due.today{color:var(--accent);font-weight:600}
@@ -119,6 +124,12 @@ const busy = new Set();
 const hiding = new Set();
 let showDone = false;
 let showNext = false;
+const LS_ORDER = "brainTodo.order";
+const tid = t => t.path + "|" + t.body;
+function getOrder(){ const o = ls.get(LS_ORDER, null); return o && o.day === todayS() ? o.ids : []; }
+function setOrder(ids){ ls.set(LS_ORDER, { day: todayS(), ids }); }
+function renameOrder(oldId, newId){ const ids = getOrder(); const i = ids.indexOf(oldId); if (i >= 0) { ids[i] = newId; setOrder(ids); } }
+let drag = null;
 const LS_DONE = "brainTodo.doneLocal";
 let localDone = [];
 const pad = n => String(n).padStart(2, "0");
@@ -396,6 +407,10 @@ return insertInSection(L, "Tasks", [line]).join("\n");
 const due = line.match(/📅 (\S+)/)[1];
 toast(`Hinzugefügt · ${dueLabel(due)}`);
 }
+async function deleteTask(t){
+await commit(t.path, text => { const L = text.split("\n"); L.splice(locate(L, t), 1); return L.join("\n"); }, `Tasks app: delete "${shortName(t)}"`);
+toast("Gelöscht");
+}
 async function saveEdit(t, desc, date, target){
 const [tPath, tHeading] = target.split("::");
 const today = todayS();
@@ -405,8 +420,10 @@ const body = (desc.trim() + (sp.rest ? (sp.rest.startsWith(" ") ? "" : " ") + sp
 return setDue(`${m[1]}- [${m[2]}] ${body}`, date || null);
 };
 if (tPath === t.path && (tHeading === "" || tHeading === t.heading)) {
-await commit(t.path, text => { const L = text.split("\n"); const i = locate(L, t); L[i] = rebuild(L[i]); return L.join("\n"); },
+let edited = null;
+await commit(t.path, text => { const L = text.split("\n"); const i = locate(L, t); L[i] = edited = rebuild(L[i]); return L.join("\n"); },
 `Tasks app: edit "${shortName(t)}"`);
+if (edited) renameOrder(tid(t), t.path + "|" + edited.match(TASK_RE)[3]);
 } else {
 const cur = files[t.path].text.split("\n"); const newLine = rebuild(cur[locate(cur, t)]).replace(/^\s+/, "");
 if (tPath === t.path) {
@@ -424,7 +441,7 @@ function collect(){ allTasks = Object.keys(files).sort().flatMap(p => parseFile(
 const isOpen = t => t.status === " " || t.status === "/";
 const onHold = t => t.tags.includes("#on-hold");
 const byDue = (a, b) => (a.due || "9999") < (b.due || "9999") ? -1 : (a.due || "9999") > (b.due || "9999") ? 1 : a.path.localeCompare(b.path) || a.line - b.line;
-function taskHtml(t, noChip){
+function taskHtml(t, noChip, draggable){
 const today = todayS();
 const done = !isOpen(t);
 let dueCls = "", meta = [];
@@ -434,9 +451,9 @@ if (!noChip) meta.push(`<span class="chip">${esc(t.area)}</span>`);
 if (t.rec) meta.push(`<span class="rec" title="${esc(t.rec)}">↻</span>`);
 t.tags.filter(x => x !== "#on-hold").forEach(x => meta.push(`<span>${esc(x)}</span>`));
 const cls = done ? "done" : t.status === "/" ? "prog" : "";
-return `<div class="task ${done ? "is-done" : ""}" data-k="${esc(t.key)}">
+return `<div class="task ${done ? "is-done" : ""}" data-k="${esc(t.key)}" data-id="${esc(tid(t))}">
 <button class="check ${cls} ${busy.has(t.key) ? "busy" : ""}" data-act="toggle" aria-label="Abhaken"></button>
-<div class="body" data-act="edit"><div class="txt">${renderMd(displayText(t.body)) || "<i>(ohne Text)</i>"}</div><div class="meta">${meta.join("")}</div></div></div>`;
+<div class="body" data-act="edit"><div class="txt">${renderMd(displayText(t.body)) || "<i>(ohne Text)</i>"}</div><div class="meta">${meta.join("")}</div></div>${draggable ? `<span class="handle" aria-label="Verschieben">⋮⋮</span>` : ""}</div>`;
 }
 const listHtml = (ts, noChip) => ts.length ? `<div class="list">${ts.map(t => taskHtml(t, noChip)).join("")}</div>` : "";
 function render(){
@@ -450,10 +467,11 @@ if (!cfg) { main.innerHTML = `<div class="empty">Noch nicht verbunden.<br><br><b
 const open = allTasks.filter(t => isOpen(t) && !onHold(t) && !hiding.has(t.key));
 let html = "";
 if (view === "today") {
-const ts = open.filter(t => (t.due && t.due <= today) || (t.path === "inbox.md" && !t.due)).sort(byDue);
-const over = ts.filter(t => t.due && t.due < today), now = ts.filter(t => !(t.due && t.due < today));
-if (over.length) html += `<div class="group">Überfällig · ${over.length}</div>` + listHtml(over);
-if (now.length) html += `<div class="group">Heute · ${now.length}</div>` + listHtml(now);
+const ord = getOrder(); const pos = t => { const i = ord.indexOf(tid(t)); return i < 0 ? Infinity : i; };
+const ts = open.filter(t => (t.due && t.due <= today) || (t.path === "inbox.md" && !t.due)).sort(byDue)
+.map((t, i) => ({ t, i })).sort((a, b) => (pos(a.t) - pos(b.t)) || (a.i - b.i)).map(x => x.t);
+const over = ts.filter(t => t.due && t.due < today).length;
+if (ts.length) html += `<div class="group">Heute · ${ts.length}${over ? ` · davon ${over} überfällig` : ""}</div><div class="list" id="todayList">${ts.map(t => taskHtml(t, false, true)).join("")}</div>`;
 if (!ts.length) html += `<div class="list"><div class="empty">Alles erledigt für heute 🎉</div></div>`;
 const doneToday = allTasks.filter(t => !isOpen(t) && t.doneOn === today);
 localDone = localDone.filter(d => d.day === today);
@@ -510,9 +528,17 @@ sheet.innerHTML = `<h2>Aufgabe bearbeiten</h2>
 <div class="quick">${q.map(([l, d]) => `<button data-d="${d}">${l}</button>`).join("")}<button data-d="">Kein Datum</button></div>
 <label class="f">Ort</label><select class="inp" id="eTarget">${opts.map(o => `<option value="${esc(o.v)}" ${o.v === cur ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>
 ${t.rec ? `<div class="note">🔁 ${esc(t.rec)}</div>` : ""}
-<div class="row"><button class="btn" id="eCancel">Abbrechen</button><button class="btn primary" id="eSave">Speichern</button></div>`;
+<div class="row"><button class="btn" id="eCancel">Abbrechen</button><button class="btn primary" id="eSave">Speichern</button></div>
+<div class="row"><button class="btn danger" id="eDelete">Löschen</button></div>${t.rec ? `<div class="note">Löschen entfernt auch alle künftigen Wiederholungen.</div>` : ""}`;
 sheet.querySelectorAll(".quick button").forEach(b => b.onclick = () => { document.getElementById("eDate").value = b.dataset.d; });
 document.getElementById("eCancel").onclick = closeSheet;
+document.getElementById("eDelete").onclick = async () => {
+const btn = document.getElementById("eDelete");
+if (!btn.classList.contains("armed")) { btn.classList.add("armed"); btn.textContent = "Wirklich löschen?"; return; }
+btn.disabled = true; btn.textContent = "Lösche…";
+try { await deleteTask(t); closeSheet(); collect(); render(); }
+catch (e) { toast(e.message, true); btn.disabled = false; btn.classList.remove("armed"); btn.textContent = "Löschen"; }
+};
 document.getElementById("eSave").onclick = async () => {
 const btn = document.getElementById("eSave"); btn.disabled = true; btn.textContent = "Speichere…";
 try {
@@ -565,6 +591,36 @@ const lt = el.closest("[data-local]"); if (lt) { if (el.dataset.act === "undo") 
 const k = el.closest(".task").dataset.k; const t = allTasks.find(x => x.key === k); if (!t) return;
 if (el.dataset.act === "toggle") toggle(t); else openEdit(t);
 });
+const mainEl = document.getElementById("main");
+mainEl.addEventListener("pointerdown", e => {
+const hd = e.target.closest(".handle"); if (!hd) return;
+e.preventDefault();
+const item = hd.closest(".task"), list = item.parentElement, items = [...list.children];
+drag = { item, items, startY: e.clientY, from: items.indexOf(item), to: items.indexOf(item), rects: items.map(x => x.getBoundingClientRect()) };
+item.classList.add("dragging");
+try { hd.setPointerCapture(e.pointerId); } catch (_) {}
+});
+mainEl.addEventListener("pointermove", e => {
+if (!drag) return; e.preventDefault();
+const dy = e.clientY - drag.startY, r = drag.rects[drag.from], cy = r.top + r.height / 2 + dy;
+drag.item.style.transform = `translateY(${dy}px)`;
+let to = drag.from;
+drag.rects.forEach((rc, i) => { const mid = rc.top + rc.height / 2;
+if (i < drag.from && cy < mid) to = Math.min(to, i);
+if (i > drag.from && cy > mid) to = Math.max(to, i); });
+drag.to = to;
+drag.items.forEach((el, i) => { if (el === drag.item) return; let sh = 0;
+if (drag.from < to && i > drag.from && i <= to) sh = -r.height;
+if (drag.from > to && i >= to && i < drag.from) sh = r.height;
+el.style.transform = sh ? `translateY(${sh}px)` : ""; });
+});
+const endDrag = () => {
+if (!drag) return; const { items, from, to } = drag; drag = null;
+const ids = items.map(el => el.dataset.id); const [m] = ids.splice(from, 1); ids.splice(to, 0, m);
+setOrder(ids); render();
+};
+mainEl.addEventListener("pointerup", endDrag);
+mainEl.addEventListener("pointercancel", endDrag);
 document.getElementById("seg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; view = b.dataset.v; ls.set(LS_VIEW, view); render(); window.scrollTo(0, 0); });
 document.getElementById("refreshBtn").onclick = () => refresh(false);
 document.getElementById("settingsBtn").onclick = openSettings;
@@ -576,7 +632,7 @@ try { await addTask(v); inp.value = ""; collect(); render(); } catch (err) { toa
 inp.disabled = false; inp.focus();
 });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && cfg) refresh(true); });
-setInterval(() => { if (cfg && document.visibilityState === "visible" && !busy.size && !sheetBg.classList.contains("open")) refresh(true); }, 60000);
+setInterval(() => { if (cfg && document.visibilityState === "visible" && !busy.size && !drag && !sheetBg.classList.contains("open")) refresh(true); }, 60000);
 localDone = ls.get(LS_DONE, []).filter(d => d.day === todayS());
 if (cfg) { files = ls.get(LS_CACHE, {}); collect(); render(); refresh(true); } else { render(); openSettings(); }
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
